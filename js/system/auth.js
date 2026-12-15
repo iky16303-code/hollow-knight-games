@@ -158,10 +158,28 @@ loginToggle?.addEventListener('click', () => {
   if (loginForm) loginForm.style.left = '0%';
 });
 
-// If a session already exists, expose it to the rest of the site via user.js.
+// Expose Supabase client for other modules.
+window.supabase = supabase;
+
+// Notify the rest of the site when session changes.
 if (supabase) {
-  supabase.auth.getSession().then(({ data, error }) => {
-    if (error) console.warn('Unable to read Supabase session:', error.message);
-    window.dispatchEvent(new CustomEvent('supabase-session-ready', { detail: data?.session || null }));
+  supabase.auth.onAuthStateChange((event, session) => {
+    window.dispatchEvent(
+      new CustomEvent('supabase-session-changed', {
+        detail: session
+      })
+    );
   });
+
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    console.warn('Unable to read Supabase session:', error.message);
+  }
+
+  window.dispatchEvent(
+    new CustomEvent('supabase-session-ready', {
+      detail: data?.session || null
+    })
+  );
 }
