@@ -1,35 +1,60 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
 
-const configured =
-  SUPABASE_URL && SUPABASE_ANON_KEY &&
-  !SUPABASE_URL.includes('YOUR_PROJECT_ID') &&
-  !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE');
+import { supabase } from './system/user.js';
 
-export const supabase = configured
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    })
-  : null;
+const nav = `
+<nav class="absolute w-full">
+  <div class="flex w-full flex-between container">
+    <div class="left flex">
+      <div class="menu center">
+        <a href="./index.html">HOME</a>
+      </div>
 
-// Use this helper on pages that need the signed-in user and their public profile.
-export async function getCurrentUser() {
-  if (!supabase) return { user: null, profile: null, error: new Error('Supabase belum dikonfigurasi.') };
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) return { user: null, profile: null, error: authError || null };
+      <div class="menu center how-to-play">
+        <div>HOW TO PLAY</div>
+      </div>
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, username, first_name, last_name, country, created_at')
-    .eq('id', authData.user.id)
-    .maybeSingle();
+      <div class="menu center" id="login-menu">
+        <a href="./auth.html">LOGIN</a>
+      </div>
 
-  return { user: authData.user, profile, error: profileError || null };
+      <div class="menu center" id="account-menu" style="display:none">
+        <a href="./auth.html">ACCOUNT</a>
+      </div>
+    </div>
+
+    <a href="./game.html" class="play cursor-pointer center">
+      <span>PLAY FOR FREE</span>
+    </a>
+  </div>
+</nav>
+`;
+
+$('#root-nav').html(nav);
+
+function updateNav(session) {
+  $('#login-menu').toggle(!session);
+  $('#account-menu').toggle(!!session);
 }
 
-export async function signOutUser() {
-  if (!supabase) throw new Error('Supabase belum dikonfigurasi.');
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
-  window.location.assign('./auth.html');
+async function initializeNav() {
+  if (!supabase) {
+    updateNav(null);
+    return;
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    console.error('Session error:', error);
+    updateNav(null);
+    return;
+  }
+
+  updateNav(data.session);
+
+  supabase.auth.onAuthStateChange((event, session) => {
+    updateNav(session);
+  });
 }
+
+initializeNav();
