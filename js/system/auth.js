@@ -1,122 +1,167 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js';
-import {
-  addDoc,
-  collection,
-  getFirestore,
-} from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
 
-import {
-  createUserWithEmailAndPassword,
-  getAuth,
-  signInWithEmailAndPassword,
-} from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-auth.js';
+const configIsMissing =
+  !SUPABASE_URL ||
+  !SUPABASE_ANON_KEY ||
+  SUPABASE_URL.includes('YOUR_PROJECT_ID') ||
+  SUPABASE_ANON_KEY.includes('YOUR_SUPABASE');
 
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+const supabase = configIsMissing
+  ? null
+  : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
 
-const firebaseConfig = {
-  apiKey: 'AIzaSyD3sJsDKjz9hapWCXge0gyk7CMwqJmZzfM',
-  authDomain: 'hollow-knight-2d0c8.firebaseapp.com',
-  projectId: 'hollow-knight-2d0c8',
-  storageBucket: 'hollow-knight-2d0c8.appspot.com',
-  messagingSenderId: '840971568301',
-  appId: '1:840971568301:web:11d0deb251d61c3585f224',
-};
-// Your web app's Firebase configuration
+const byId = (id) => document.getElementById(id);
+const loginButton = byId('loginButton');
+const registerButton = byId('registerButton');
+const messageBox = byId('authMessage');
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const auth = getAuth();
+function showMessage(message, type = 'error') {
+  if (!messageBox) return;
+  messageBox.textContent = message;
+  messageBox.dataset.type = type;
+  messageBox.hidden = false;
+}
 
-// Initialize Div
-const lButtonDiv = $('#loginButton');
-const rButtonDiv = $('#registerButton');
+function clearMessage() {
+  if (messageBox) {
+    messageBox.textContent = '';
+    messageBox.hidden = true;
+  }
+}
 
-const lEmailDiv = $('#loginEmail');
-const lPasswordDiv = $('#loginPassword');
+function setBusy(button, busy, label) {
+  if (!button) return;
+  if (busy) {
+    button.dataset.originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+  } else {
+    button.disabled = false;
+    button.textContent = button.dataset.originalText || button.textContent;
+  }
+}
 
-const rPasswordDiv = $('#registerPassword');
-const rUsernameDiv = $('#registerUsername');
-const rLocationDiv = $('#registerLocation');
-const rLastNameDiv = $('#registerLastName');
-const rFirstNameDiv = $('#registerFirstName');
-const rEmailDiv = $('#registerEmail');
+function getErrorMessage(error) {
+  const message = error?.message || 'Terjadi kesalahan. Silakan coba lagi.';
+  if (/invalid login credentials/i.test(message)) return 'Email atau password salah.';
+  if (/user already registered/i.test(message)) return 'Email tersebut sudah terdaftar. Silakan login.';
+  if (/password should be at least/i.test(message)) return 'Password terlalu pendek. Gunakan minimal 6 karakter.';
+  if (/email not confirmed/i.test(message)) return 'Email belum dikonfirmasi. Periksa kotak masuk email kamu.';
+  return message;
+}
 
-const registerFirebaseAuth = async (data) => {
-  const userRef = collection(db, 'users');
+function validConfig() {
+  if (configIsMissing || !supabase) {
+    showMessage('Supabase belum dikonfigurasi. Isi Project URL dan publishable/anon key di js/system/supabase-config.js.');
+    return false;
+  }
+  return true;
+}
+
+async function handleLogin(event) {
+  event?.preventDefault();
+  clearMessage();
+  if (!validConfig()) return;
+
+  const email = byId('loginEmail')?.value.trim() || '';
+  const password = byId('loginPassword')?.value || '';
+  if (!email || !password) return showMessage('Masukkan email dan password.');
+
+  setBusy(loginButton, true, 'Signing in...');
   try {
-    const doc = await addDoc(userRef, data);
-    const userCred = await createUserWithEmailAndPassword(
-      auth,
-      data.email,
-      data.password
-    );
-    return true;
-  } catch (err) {
-    const errCode = err.code;
-    const errMessage = err.message;
-    return err;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    window.location.assign('./index.html');
+  } catch (error) {
+    showMessage(getErrorMessage(error));
+  } finally {
+    setBusy(loginButton, false);
   }
-};
+}
 
-const loginFirebaseAuth = async (email, password) => {
+async function handleRegister(event) {
+  event?.preventDefault();
+  clearMessage();
+  if (!validConfig()) return;
+
+  const email = byId('registerEmail')?.value.trim() || '';
+  const firstName = byId('registerFirstName')?.value.trim() || '';
+  const lastName = byId('registerLastName')?.value.trim() || '';
+  const location = byId('registerLocation')?.value || '';
+  const username = byId('registerUsername')?.value.trim() || '';
+  const password = byId('registerPassword')?.value || '';
+
+  if (!email || !firstName || !lastName || !location || !username || !password) {
+    return showMessage('Lengkapi semua kolom registrasi.');
+  }
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+    return showMessage('Username harus 3–24 karakter dan hanya boleh berisi huruf, angka, atau underscore.');
+  }
+  if (password.length < 6) return showMessage('Password minimal 6 karakter.');
+
+  setBusy(registerButton, true, 'Creating account...');
   try {
-    const resp = await signInWithEmailAndPassword(auth, email, password);
-    return true;
-  } catch (err) {
-    const errCode = err.code;
-    const errMessage = err.message;
-    return err;
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          username,
+          first_name: firstName,
+          last_name: lastName,
+          country: location,
+        },
+      },
+    });
+    if (error) throw error;
+
+    // Supabase may require email confirmation. In that case, the account is created
+    // but there is no active session yet; do not pretend the user is logged in.
+    if (data.session) {
+      showMessage('Registrasi berhasil. Mengalihkan ke halaman utama...', 'success');
+      window.location.assign('./index.html');
+    } else {
+      showMessage('Registrasi berhasil. Silakan periksa email untuk konfirmasi akun sebelum login.', 'success');
+    }
+  } catch (error) {
+    showMessage(getErrorMessage(error));
+  } finally {
+    setBusy(registerButton, false);
   }
-};
+}
 
-const handleLogin = async () => {
-  const email = lEmailDiv.val();
-  const password = lPasswordDiv.val();
-  if (loginFirebaseAuth(email, password)) {
-    window.location.replace('/index.html');
-  }
-};
+loginButton?.addEventListener('click', handleLogin);
+registerButton?.addEventListener('click', handleRegister);
 
-const handleRegister = async () => {
-  const password = rPasswordDiv.val();
-  const username = rUsernameDiv.val();
-  const location = rLocationDiv.val();
-  const lastName = rLastNameDiv.val();
-  const firstName = rFirstNameDiv.val();
-  const email = rEmailDiv.val();
-  const data = {
-    password,
-    username,
-    location,
-    lastName,
-    firstName,
-    email,
-  };
-  const response = await registerFirebaseAuth(data);
-  if (response) {
-    window.location.replace('/index.html');
-  }
-};
+// Keep the original form-switch animation without depending on jQuery load order.
+const registerToggle = document.querySelector('.register-button');
+const loginToggle = document.querySelector('.login-button');
+const registerForm = document.querySelector('.register-form');
+const loginForm = document.querySelector('.login-form');
 
-lButtonDiv.click(handleLogin);
-rButtonDiv.click(handleRegister);
+registerForm?.animate([{ right: '-100%' }, { right: '-100%' }], { duration: 0, fill: 'forwards' });
+if (registerForm) registerForm.style.right = '-100%';
 
-// Initiate Animation
-const rFormDiv = $('.register-form');
-const lFormDiv = $('.login-form');
-const rBtn = $('.register-button');
-const lBtn = $('.login-button');
-
-rFormDiv.animate({ right: '-100%' }, 0);
-
-rBtn.click(() => {
-  lFormDiv.animate({ left: '-100%' }, 1000);
-  rFormDiv.animate({ right: '0%' }, 500);
+registerToggle?.addEventListener('click', () => {
+  if (loginForm) loginForm.style.left = '-100%';
+  if (registerForm) registerForm.style.right = '0%';
+});
+loginToggle?.addEventListener('click', () => {
+  if (registerForm) registerForm.style.right = '-100%';
+  if (loginForm) loginForm.style.left = '0%';
 });
 
-lBtn.click(() => {
-  rFormDiv.animate({ right: '-100%' }, 1000);
-  lFormDiv.animate({ left: '0%' }, 500);
-});
+// If a session already exists, expose it to the rest of the site via user.js.
+if (supabase) {
+  supabase.auth.getSession().then(({ data, error }) => {
+    if (error) console.warn('Unable to read Supabase session:', error.message);
+    window.dispatchEvent(new CustomEvent('supabase-session-ready', { detail: data?.session || null }));
+  });
+}
